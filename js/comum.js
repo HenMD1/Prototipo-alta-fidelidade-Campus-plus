@@ -125,8 +125,9 @@ const Radar = (() => {
       inicio: "agenda-ofertante.html",
       nav: [
         { id: "vagas", href: "vagas.html", icone: "ti-briefcase", nome: "Minhas vagas" },
-        { id: "agenda", href: "agenda-ofertante.html", icone: "ti-calendar-cog", nome: "Agenda de entrevistas" },
+        { id: "agenda", href: "agenda-ofertante.html", icone: "ti-calendar-cog", nome: "Entrevistas" },
         { id: "candidatos", href: "candidatos.html", icone: "ti-users", nome: "Candidatos" },
+        { id: "pos-entrevista", href: "pos-entrevista.html", icone: "ti-clipboard-check", nome: "Pós-entrevista" },
         { id: "mensagens", href: "mensagens.html?perfil=ofertante", icone: "ti-message-circle", nome: "Mensagens" },
       ],
     },
@@ -348,9 +349,21 @@ const Radar = (() => {
   }
 
   // Se a estrutura dos dados da demonstração mudou, descarta o estado antigo salvo no navegador.
-  const VERSAO_DADOS = 2;
+  const VERSAO_DADOS = 3;
   if (ler("radar:versao", 0) !== VERSAO_DADOS) {
-    ["radar:agenda", "radar:ofertante", "radar:minhas", "radar:candidaturas", "radar:vagas", "radar:conversas", "radar:perfil-estudante", "radar:triagem", "radar:notificacoes:estudante", "radar:notificacoes:ofertante", "radar:notificacoes", "radar:favoritos"].forEach(apagar);
+    ["radar:agenda", "radar:ofertante", "radar:minhas", "radar:candidaturas", "radar:vagas", "radar:conversas", "radar:perfil-estudante", "radar:triagem", "radar:notificacoes:estudante", "radar:notificacoes:ofertante", "radar:notificacoes", "radar:favoritos"].forEach((k) => {
+      // Chave direta: apagar() traduziria para as contas de teste quando a sessão é do zero
+      try { localStorage.removeItem(k); } catch { /* sem armazenamento */ }
+    });
+    // Versão 3: nova etapa "Avaliação" depois da entrevista. As contas de teste são mantidas;
+    // só as etapas seguintes das candidaturas mudam de número.
+    if (ler("radar:versao", 0) === 2) {
+      try {
+        const doZero = JSON.parse(localStorage.getItem("radar:zero:minhas")) || [];
+        doZero.forEach((c) => { if (c.etapa >= 3) c.etapa += 1; });
+        localStorage.setItem("radar:zero:minhas", JSON.stringify(doZero));
+      } catch { /* sem armazenamento */ }
+    }
     salvar("radar:versao", VERSAO_DADOS);
   }
 

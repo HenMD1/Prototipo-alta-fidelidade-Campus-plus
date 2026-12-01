@@ -26,17 +26,28 @@ const PADRAO = {
 // Grade do semestre como viria do portal do aluno (simulado). A agenda de entrevistas
 // usa esta grade para avisar quando um horário de entrevista conflita com uma aula.
 const GRADE_PORTAL = [
-  { dia: "seg", ini: "13:30", fim: "15:10", disciplina: "INF01124 — Estruturas de Dados" },
-  { dia: "ter", ini: "10:30", fim: "12:10", disciplina: "INF01127 — Engenharia de Software" },
-  { dia: "qua", ini: "13:30", fim: "15:10", disciplina: "INF01124 — Estruturas de Dados" },
-  { dia: "qui", ini: "10:30", fim: "12:10", disciplina: "INF01127 — Engenharia de Software" },
+  { dias: ["seg", "qua"], ini: "13:30", fim: "15:10", disciplina: "INF01124 — Estruturas de Dados" },
+  { dias: ["ter", "qui"], ini: "10:30", fim: "12:10", disciplina: "INF01127 — Engenharia de Software" },
 ];
+const copiarGrade = () => GRADE_PORTAL.map((a) => ({ ...a, dias: [...a.dias] }));
+// Perfis salvos antes tinham uma aula por dia: junta as da mesma cadeira no mesmo horário
+function agruparAulas(aulas) {
+  const lista = [];
+  (Array.isArray(aulas) ? aulas : []).forEach((a) => {
+    const dias = a.dias || (a.dia ? [a.dia] : []);
+    const igual = a.disciplina && !a.dias && lista.find((x) => x.disciplina === a.disciplina && x.ini === a.ini && x.fim === a.fim);
+    if (igual) igual.dias = DIAS.map((d) => d.id).filter((d) => igual.dias.includes(d) || dias.includes(d));
+    else lista.push({ dias: [...dias], ini: a.ini, fim: a.fim, disciplina: a.disciplina });
+  });
+  return lista;
+}
 // Na demonstração a grade já vem importada; numa conta de teste começa vazia (há o botão de importar).
-PADRAO.aulas = Radar.ambiente === "demo" ? GRADE_PORTAL.map((a) => ({ ...a })) : [];
+PADRAO.aulas = Radar.ambiente === "demo" ? copiarGrade() : [];
 
 const salvo = Radar.ler("radar:perfil-estudante", null);
 // Nome e cartão vêm sempre da conta logada (nunca de um perfil salvo antes)
 let p = { ...PADRAO, ...(salvo || {}), nome: PADRAO.nome, matricula: PADRAO.matricula };
+p.aulas = agruparAulas(p.aulas);
 let original = JSON.stringify(p);
 let erros = {};
 
@@ -143,13 +154,13 @@ function render() {
     <section class="secao-perfil" id="grade">
       <h2><i class="ti ti-calendar-week"></i> Grade de aulas</h2>
       <div class="aulas ${erros.aulas ? "invalido" : ""}">
-        ${p.aulas.length ? `<div class="aula-cab"><span>Dia</span><span>Início</span><span>Fim</span><span>Disciplina</span><span></span></div>` : ""}
+        ${p.aulas.length ? `<div class="aula-cab"><span>Disciplina</span><span>Dias</span><span>Início</span><span>Fim</span><span></span></div>` : ""}
         ${p.aulas.map((a, i) => `
         <div class="aula-linha">
-          <select data-aula="${i}" data-campo="dia" aria-label="Dia da aula ${i + 1}">${DIAS.map((d) => `<option value="${d.id}" ${d.id === a.dia ? "selected" : ""}>${d.nome}</option>`).join("")}</select>
+          <input type="text" data-aula="${i}" data-campo="disciplina" value="${esc(a.disciplina)}" placeholder="Disciplina" aria-label="Disciplina da aula ${i + 1}">
+          <div class="aula-dias" role="group" aria-label="Dias da aula ${i + 1}">${DIAS.map((d) => `<label title="${d.nome}"><input type="checkbox" data-aula="${i}" data-campo="dias" value="${d.id}" aria-label="${d.nome}" ${a.dias.includes(d.id) ? "checked" : ""}><span>${d.nome.slice(0, 3)}</span></label>`).join("")}</div>
           <input type="time" data-aula="${i}" data-campo="ini" value="${a.ini}" step="600" aria-label="Início da aula ${i + 1}">
           <input type="time" data-aula="${i}" data-campo="fim" value="${a.fim}" step="600" aria-label="Fim da aula ${i + 1}">
-          <input type="text" data-aula="${i}" data-campo="disciplina" value="${esc(a.disciplina)}" placeholder="Disciplina" aria-label="Disciplina da aula ${i + 1}">
           <button type="button" class="btn btn-texto btn-icone" data-rem-aula="${i}" aria-label="Remover aula ${i + 1}"><i class="ti ti-trash"></i></button>
         </div>`).join("") || '<p class="ajuda">Nenhuma aula cadastrada.</p>'}
         ${erro("aulas")}
@@ -194,6 +205,7 @@ function render() {
 }
 
 /* ---------- Validação ---------- */
+const aulaInvalida = (a) => !a.dias.length || !a.ini || !a.fim || a.fim <= a.ini;
 function validar() {
   const e = {};
   if (!p.curso) e.curso = "Selecione o seu curso.";
@@ -201,8 +213,8 @@ function validar() {
   if (!p.areas.length) e.areas = "Marque pelo menos uma área de interesse.";
   if (!p.tipos.length) e.tipos = "Marque pelo menos um tipo de oportunidade.";
   if (!p.dias.length) e.dias = "Marque pelo menos um dia disponível.";
-  const ruim = p.aulas.findIndex((a) => !a.ini || !a.fim || a.fim <= a.ini);
-  if (ruim >= 0) e.aulas = `Aula ${ruim + 1}: o horário de fim precisa ser depois do início.`;
+  const ruim = p.aulas.findIndex(aulaInvalida);
+  if (ruim >= 0) e.aulas = `Aula ${ruim + 1}: ${p.aulas[ruim].dias.length ? "o horário de fim precisa ser depois do início." : "marque pelo menos um dia."}`;
   return e;
 }
 
@@ -212,7 +224,9 @@ $("#form").addEventListener("input", (e) => {
   const el = e.target;
   // Linhas da grade de aulas
   if (el.dataset.aula !== undefined) {
-    p.aulas[Number(el.dataset.aula)][el.dataset.campo] = el.value;
+    const aula = p.aulas[Number(el.dataset.aula)];
+    if (el.dataset.campo === "dias") aula.dias = [...document.querySelectorAll(`[data-aula="${el.dataset.aula}"][data-campo="dias"]:checked`)].map((x) => x.value);
+    else aula[el.dataset.campo] = el.value;
     if (erros.aulas) { delete erros.aulas; document.querySelector(".aulas")?.classList.remove("invalido"); document.querySelector(".aulas .erro-campo")?.remove(); }
     return;
   }
@@ -238,10 +252,9 @@ $("#form").addEventListener("input", (e) => {
 
 $("#form").addEventListener("click", (e) => {
   if (e.target.closest("[data-add-aula]")) {
-    const ultima = p.aulas[p.aulas.length - 1];
-    p.aulas.push({ dia: ultima ? ultima.dia : "seg", ini: "08:30", fim: "10:10", disciplina: "" });
+    p.aulas.push({ dias: [], ini: "08:30", fim: "10:10", disciplina: "" });
     render();
-    document.querySelector(`[data-aula="${p.aulas.length - 1}"][data-campo="dia"]`)?.focus();
+    document.querySelector(`[data-aula="${p.aulas.length - 1}"][data-campo="disciplina"]`)?.focus();
   }
   const rem = e.target.closest("[data-rem-aula]");
   if (rem) {
@@ -251,7 +264,7 @@ $("#form").addEventListener("click", (e) => {
     document.querySelector("[data-add-aula]")?.focus();
   }
   if (e.target.closest("[data-importar-grade]")) {
-    p.aulas = GRADE_PORTAL.map((a) => ({ ...a }));
+    p.aulas = copiarGrade();
     delete erros.aulas;
     render();
     Radar.toast("Grade importada do portal do aluno (simulado).", "ti-download");
@@ -273,9 +286,9 @@ $("#form").addEventListener("submit", (e) => {
   erros = validar();
   if (Object.keys(erros).length) {
     render();
-    const aulaRuim = p.aulas.findIndex((a) => !a.ini || !a.fim || a.fim <= a.ini);
+    const aulaRuim = p.aulas.findIndex(aulaInvalida);
     const alvo = document.querySelector(".campo-form.invalido select, .campo-form.invalido input")
-      || document.querySelector(`[data-aula="${aulaRuim}"][data-campo="fim"]`);
+      || document.querySelector(`[data-aula="${aulaRuim}"][data-campo="${p.aulas[aulaRuim]?.dias.length ? "fim" : "dias"}"]`);
     alvo?.focus(); alvo?.scrollIntoView({ block: "center", behavior: "smooth" });
     return;
   }

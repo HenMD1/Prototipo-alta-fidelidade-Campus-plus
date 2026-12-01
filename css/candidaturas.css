@@ -26,7 +26,7 @@
 .lista-itens { display: flex; flex-direction: column; gap: 8px; }
 .lista-vazia { text-align: center; color: var(--texto-3); font-size: 14px; padding: 24px 8px; }
 
-.mini-progresso { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; margin: 2px 0 8px; }
+.mini-progresso { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; margin: 2px 0 8px; }
 .mini-progresso span { height: 4px; border-radius: 2px; background: var(--borda); }
 .mini-progresso span.feito { background: var(--cor-primaria); }
 .mini-progresso span.atual { background: var(--cor-primaria); opacity: .45; }
@@ -39,7 +39,7 @@
 .acao-linha.neutro, .acao-linha.perigo { color: var(--texto-3); }
 
 /* ---------- Etapas (stepper) ---------- */
-.etapas { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin-top: 4px; }
+.etapas { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin-top: 4px; }
 .etapa { position: relative; text-align: center; padding-top: 2px; }
 .etapa::before {
   content: ""; position: absolute; top: 15px; left: -50%; right: 50%; height: 2px; background: var(--borda);
@@ -166,3 +166,10 @@ dialog.modal-termo { width: min(680px, calc(100vw - 32px)); max-height: calc(100
 /* Três abas: nome em cima, quantidade embaixo */
 .abas button { padding: 7px 4px; line-height: 1.25; }
 .abas span { display: block; font-size: 11px; }
+
+/* Sete etapas não cabem com nome no celular: só a atual aparece escrita */
+@media (max-width: 640px) {
+  .etapa-nome { display: none; }
+  .etapa.atual .etapa-nome, .etapa.parou .etapa-nome { display: block; width: 110px; margin-left: 50%; transform: translateX(-50%); }
+  .etapa:last-child .etapa-nome { width: auto; }
+}

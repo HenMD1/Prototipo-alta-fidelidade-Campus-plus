@@ -41,9 +41,15 @@
 
 /* ---------- Grade de aulas ---------- */
 .aulas { display: flex; flex-direction: column; gap: 6px; }
-.aula-cab, .aula-linha { display: grid; grid-template-columns: 110px 104px 104px minmax(0, 1fr) 38px; gap: 8px; align-items: center; }
+.aula-cab, .aula-linha { display: grid; grid-template-columns: minmax(0, 1fr) 276px 104px 104px 38px; gap: 8px; align-items: center; }
 .aula-cab span { font-size: 12px; font-weight: 600; color: var(--texto-3); }
-.aula-linha select, .aula-linha input {
+.aula-dias { display: flex; gap: 4px; }
+.aula-dias label { flex: 1; position: relative; cursor: pointer; }
+.aula-dias input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer; }
+.aula-dias span { display: flex; align-items: center; justify-content: center; height: 40px; font-size: 13px; font-weight: 500; border: 1px solid var(--borda-forte); border-radius: var(--raio); background: var(--superficie); color: var(--texto-2); }
+.aula-dias input:checked + span { background: var(--cor-primaria); border-color: var(--cor-primaria); color: #fff; }
+.aula-dias input:focus-visible + span { outline: 2px solid var(--cor-primaria); outline-offset: 2px; }
+.aula-linha > input {
   width: 100%; min-width: 0; height: 40px; padding: 0 10px; font: inherit;
   border: 1px solid var(--borda-forte); border-radius: var(--raio); background: var(--superficie);
 }
@@ -51,8 +57,8 @@
 .aulas-acoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 @media (max-width: 640px) {
   .aula-cab { display: none; }
-  .aula-linha { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 38px; padding-bottom: 8px; border-bottom: 1px solid var(--borda); }
-  .aula-linha input[type="text"] { grid-column: 1 / 4; grid-row: 2; }
+  .aula-linha { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 38px; padding-bottom: 8px; border-bottom: 1px solid var(--borda); }
+  .aula-linha > input[type="text"], .aula-dias { grid-column: 1 / -1; }
 }
 
 /* Títulos das seções sem texto explicativo abaixo */

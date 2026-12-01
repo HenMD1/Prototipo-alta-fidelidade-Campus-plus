@@ -53,7 +53,7 @@ function gradeAulas() {
   if (!perfil || !Array.isArray(perfil.aulas)) return GRADE_AULAS;
   return perfil.aulas
     .filter((a) => a.ini && a.fim && a.fim > a.ini)
-    .map((a) => ({ dia: NUM_DIA[a.dia], ini: a.ini, fim: a.fim, disciplina: a.disciplina || "Aula" }));
+    .flatMap((a) => (a.dias || [a.dia]).map((d) => ({ dia: NUM_DIA[d], ini: a.ini, fim: a.fim, disciplina: a.disciplina || "Aula" })));
 }
 
 function conflito(h, c) {
@@ -66,7 +66,7 @@ function conflitoEntrevista(h, c) {
   const tDia = dataDe(h).getTime();
   const ini1 = minutos(h.ini), fim1 = ini1 + c.duracao;
   for (const outra of candidaturas) {
-    if (!outra || outra.id === c.id || outra.status !== "marcada" || !outra.entrevista) continue;
+    if (!outra || outra.id === c.id || outra.status !== "marcada" || outra.realizada || !outra.entrevista) continue;
     const hOutra = outra.horarios.find((x) => x.id === outra.entrevista);
     if (!hOutra) continue;
     if (dataDe(hOutra).getTime() !== tDia) continue;
@@ -143,6 +143,23 @@ function gerarEbaixarICS(c, h) {
 
 function prazoEscolha(c) { return Radar.somarDias(Radar.hoje(), c.prazoEscolhaDias); }
 
+/* ---------- Depois da entrevista ---------- */
+function candidaturaDe(c) {
+  const minhas = Radar.ler("radar:minhas", null) || CANDIDATURAS_ESTUDANTE;
+  return minhas.find((x) => x.vaga === c.oportunidade && x.situacao !== "retirada");
+}
+// null (processo aberto) | "aprovada" | "nao-selecionado"
+function resultadoDe(c) {
+  const m = candidaturaDe(c);
+  return ["aprovada", "nao-selecionado"].includes(m?.situacao) ? m.situacao : null;
+}
+// Situação exibida: resultado e avaliação vêm depois dos estados da agenda
+function situacaoDe(c) {
+  if (c.status === "cancelada" || c.status === "desistiu") return c.status;
+  return resultadoDe(c) || (entrevistaRealizada(c) ? "realizada" : c.status);
+}
+function encerrouEntrevista(c) { return ["realizada", "aprovada", "nao-selecionado"].includes(situacaoDe(c)); }
+
 /* ---------- Lista lateral ---------- */
 const STATUS = {
   escolher:   (c) => `<span class="etiqueta alerta"><i class="ti ti-clock-exclamation"></i>Escolha até ${Radar.fmtDia(prazoEscolha(c))}</span>`,
@@ -150,6 +167,9 @@ const STATUS = {
   aguardando: ()  => `<span class="etiqueta neutra"><i class="ti ti-hourglass"></i>Aguardando horários</span>`,
   cancelada:  ()  => `<span class="etiqueta perigo"><i class="ti ti-ban"></i>Candidatura cancelada</span>`,
   desistiu:   ()  => `<span class="etiqueta neutra"><i class="ti ti-door-exit"></i>Você desistiu</span>`,
+  realizada:  ()  => `<span class="etiqueta info"><i class="ti ti-clipboard-check"></i>Em avaliação</span>`,
+  aprovada:   ()  => `<span class="etiqueta sucesso"><i class="ti ti-trophy"></i>Aprovado</span>`,
+  "nao-selecionado": () => `<span class="etiqueta neutra"><i class="ti ti-mail"></i>Não selecionado</span>`,
 };
 
 function descreverEntrevistaCurta(c) {
@@ -166,7 +186,7 @@ function renderLista() {
       <span class="item-cand-texto">
         <span class="item-cand-titulo">${v.titulo}</span>
         <span class="item-cand-of" style="display:block">${of.nome}</span>
-        ${STATUS[c.status](c)}
+        ${STATUS[situacaoDe(c)](c)}
       </span>
     </button>`;
   }).join("");
@@ -321,6 +341,25 @@ function renderMarcada(c) {
   </div>`;
 }
 
+function renderPosEntrevista(c, situacao) {
+  const of = ofertanteDe(c), m = candidaturaDe(c);
+  const ver = m ? `<a class="btn btn-primario" href="candidaturas.html?c=${m.id}">${{ aprovada: "Ver termo de compromisso", realizada: "Acompanhar candidatura" }[situacao] || "Ver retorno"} <i class="ti ti-arrow-right"></i></a>` : "";
+  const [tipo, icone, titulo, texto] = {
+    realizada: ["neutro", "ti-clipboard-check", "Entrevista realizada", `${of.nome} está avaliando a sua entrevista. O resultado sai até <strong>${Radar.fmtDiaLongo(Radar.somarDias(Radar.hoje(), PRAZO_RESULTADO_DIAS))}</strong> e você será notificado.`],
+    aprovada: ["sucesso", "ti-trophy", "Você foi aprovado!", `${of.nome} aprovou a sua candidatura. Siga com o termo de compromisso em Minhas candidaturas.`],
+    "nao-selecionado": ["neutro", "ti-mood-empty", "Não foi dessa vez", `${of.nome} encerrou o processo e deixou um retorno para você em Minhas candidaturas.`],
+  }[situacao];
+  return `
+  <div class="bloco estado">
+    <div class="estado-icone ${tipo}"><i class="ti ${icone}"></i></div>
+    <h3>${titulo}</h3>
+    <p>${texto}</p>
+    <div class="acoes">${ver}
+      ${situacao === "realizada" ? '<button class="btn btn-texto perigo" data-acao="desistir">Desistir da vaga</button>' : ""}
+    </div>
+  </div>`;
+}
+
 function renderAguardando(c) {
   const divulgacao = prazoEscolha(c);
   return `
@@ -357,7 +396,10 @@ function renderDetalhe() {
     aguardando: renderAguardando,
     cancelada: (x) => renderEncerrada(x, false),
     desistiu: (x) => renderEncerrada(x, true),
-  }[c.status](c);
+    realizada: (x) => renderPosEntrevista(x, "realizada"),
+    aprovada: (x) => renderPosEntrevista(x, "aprovada"),
+    "nao-selecionado": (x) => renderPosEntrevista(x, "nao-selecionado"),
+  }[situacaoDe(c)](c);
   $("#detalhe").innerHTML = renderTopoVaga(c) + renderAvisos(c) + corpo;
 }
 
@@ -466,7 +508,7 @@ function adicionarHorarios(c, novos) {
 const EVENTOS = {
   // Critério de aceitação: notificar alterações feitas por outros estudantes.
   reserva(c) {
-    if (c.status !== "escolher") return "Abra uma candidatura com horários para escolher.";
+    if (c.status !== "escolher" || encerrouEntrevista(c)) return "Abra uma candidatura com horários para escolher.";
     const livres = c.horarios.filter((h) => h.status === "livre");
     if (!livres.length) return "Não há horários livres para reservar.";
     const h = livres.find((x) => x.id === selecionado) || livres[Math.floor(Math.random() * livres.length)];
@@ -484,6 +526,7 @@ const EVENTOS = {
   // Fluxo alternativo 3 / CT03: ofertante muda a agenda; estudantes são notificados.
   altera(c) {
     if (c.status === "cancelada" || c.status === "desistiu") return "Esta candidatura já foi encerrada.";
+    if (encerrouEntrevista(c)) return "A entrevista desta candidatura já foi realizada.";
     const of = ofertanteDe(c).nome;
     const antes = c.horarios.length;
     adicionarHorarios(c, [{ d: 2, ini: "17:00" }, { d: 3, ini: "09:30" }, { d: 9, ini: "15:00" }]);
@@ -510,7 +553,7 @@ const EVENTOS = {
 
   // Fluxo alternativo 5: ofertante cancela a entrevista com uma explicação.
   cancela(c) {
-    if (c.status !== "marcada") return "Abra uma candidatura com entrevista marcada.";
+    if (c.status !== "marcada" || encerrouEntrevista(c)) return "Abra uma candidatura com entrevista marcada.";
     const h = c.horarios.find((x) => x.id === c.entrevista);
     const quando = descrever(h, c);
     const motivo = "Tivemos um imprevisto na equipe e precisamos remarcar. Desculpe o transtorno!";
@@ -526,9 +569,21 @@ const EVENTOS = {
     return null;
   },
 
+  // A entrevista aconteceu: começa a avaliação pelo ofertante.
+  realiza(c) {
+    if (c.status !== "marcada" || encerrouEntrevista(c)) return "Abra uma candidatura com entrevista marcada.";
+    const minhas = Radar.ler("radar:minhas", null) || clonar(CANDIDATURAS_ESTUDANTE);
+    const m = registrarEntrevistaRealizada(candidaturas, minhas, c.oportunidade);
+    Radar.salvar("radar:minhas", minhas);
+    c.avisos = [];
+    Radar.notificar(`Entrevista realizada em <b>${vagaDe(c).titulo}</b>. <b>${ofertanteDe(c).nome}</b> vai avaliar e divulgar o resultado.`, "ti-clipboard-check", m ? `candidaturas.html?c=${m.id}` : `agenda.html?c=${c.id}`);
+    if (ofertanteReal(c)) Radar.notificar(`A entrevista com <b>${NOME_ESTUDANTE}</b> para <b>${vagaDe(c).titulo}</b> foi realizada. Registre a decisão.`, "ti-clipboard-check", `pos-entrevista.html?vaga=${c.oportunidade}`, "ofertante");
+    return null;
+  },
+
   // Fluxo alternativo 6 / CT07: prazo expirou sem escolha → candidatura cancelada.
   expira(c) {
-    if (c.status !== "escolher") return "Abra uma candidatura que ainda aguarda a escolha de horário.";
+    if (c.status !== "escolher" || encerrouEntrevista(c)) return "Abra uma candidatura que ainda aguarda a escolha de horário.";
     c.status = "cancelada";
     c.motivo = `Você não escolheu um horário de entrevista até o prazo (${Radar.fmtDia(prazoEscolha(c))}). A candidatura foi cancelada automaticamente pelo sistema.`;
     c.avisos = [];
@@ -549,6 +604,7 @@ const EVENTOS = {
 /* ---------- Conversa ---------- */
 function respostasRapidas(c) {
   const of = ofertanteDe(c).nome;
+  if (encerrouEntrevista(c)) return ["Obrigado pela entrevista!", "Há previsão para o resultado?"];
   if (c.status === "escolher") return [
     "Nenhum dos horários é compatível com minhas aulas. Seria possível um horário na sexta?",
     "Posso fazer a entrevista online em outro horário?",
@@ -751,7 +807,7 @@ window.addEventListener("radar:navegar", () => {
 
 // Outra aba (ex.: o ofertante) alterou a agenda: recarrega o estado.
 window.addEventListener("radar:sincronizar", (e) => {
-  if (e.detail !== "radar:agenda" && e.detail !== null) return;
+  if (!["radar:agenda", "radar:minhas", null].includes(e.detail)) return;
   candidaturas = Radar.ler("radar:agenda", null) || clonar(CANDIDATURAS_INICIAIS);
   const c = atual();
   if (selecionado && !c.horarios.some((h) => h.id === selecionado && h.status === "livre")) selecionado = null;

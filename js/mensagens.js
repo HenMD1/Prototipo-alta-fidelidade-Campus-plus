@@ -75,6 +75,7 @@ const corPessoa = (n) => CORES_PESSOAS[[...n].reduce((s, c) => s + c.charCodeAt(
    ========================================================== */
 function contextoAgenda(c) {
   const h = c.horarios.find((x) => x.id === c.entrevista);
+  if (c.realizada && c.status === "marcada") return "Entrevista realizada";
   return {
     escolher: "Pré-selecionado · ainda não escolheu horário de entrevista",
     aguardando: "Pré-selecionado · aguardando horários de entrevista",
@@ -123,7 +124,7 @@ function conversas() {
           msgs: est.mensagens.map((m) => ({ ...m, eu: m.de === "ofertante" })),
           naoLida: !!ultEst && ultEst.de === "eu" && !est.ofertanteLeu,
           contexto: `${Radar.estudante().curso} · ${contextoAgenda(est)}`, link: { href: `agenda-ofertante.html?vaga=${vid}`, rotulo: "Agenda da vaga" },
-          ref: { tipo: "estudante", obj: est }, status: est.status,
+          ref: { tipo: "estudante", obj: est }, status: est.realizada && est.status === "marcada" ? "realizada" : est.status,
         });
       }
       dados.candidatos.filter((k) => k.id !== ID_ESTUDANTE).forEach((k) => {
@@ -133,7 +134,7 @@ function conversas() {
           msgs: k.mensagens.map((m) => ({ ...m, eu: m.de === "ofertante" })),
           naoLida: !!ult && ult.de === "candidato" && !k.lido,
           contexto: k.curso, link: { href: `agenda-ofertante.html?vaga=${vid}`, rotulo: "Agenda da vaga" },
-          ref: { tipo: "candidato", obj: k }, status: k.status,
+          ref: { tipo: "candidato", obj: k }, status: k.realizada ? "realizada" : k.status,
         });
       });
     });
@@ -189,7 +190,7 @@ function renderLista() {
 /* ---------- Janela da conversa ---------- */
 function respostasRapidas(c) {
   if (PERFIL === "estudante") {
-    const s = c.ref.obj.status;
+    const s = c.ref.obj.realizada ? "realizada" : c.ref.obj.status;
     if (s === "escolher") return ["Nenhum dos horários é compatível com minhas aulas. Há outra opção?", "Posso fazer a entrevista online?"];
     if (s === "aguardando") return ["Olá! Quando serão divulgados os horários de entrevista?"];
     if (s === "marcada") return ["Confirmo minha presença. Obrigado!", "Preciso levar algum documento?"];
@@ -320,6 +321,7 @@ const GRUPOS = [
   { id: "todos", nome: "Todos os aprovados na pré-seleção", filtro: (s) => !["desistiu", "cancelada"].includes(s) },
   { id: "sem-horario", nome: "Quem ainda não escolheu horário", filtro: (s) => s === "escolher" || s === "aguardando" },
   { id: "marcada", nome: "Quem já tem entrevista marcada", filtro: (s) => s === "marcada" },
+  { id: "realizada", nome: "Quem já foi entrevistado", filtro: (s) => s === "realizada" },
 ];
 
 function destinatarios(vid, grupoId) {

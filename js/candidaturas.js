@@ -1,10 +1,11 @@
 /* ==========================================================
    Minhas candidaturas — acompanhamento do processo
-   - Etapas: inscrição → análise → entrevista → resultado →
-     termo de compromisso → início
+   - Etapas: inscrição → análise → entrevista → avaliação →
+     resultado → termo de compromisso → início
    - Envio de documentos (e reenvio de documentos recusados)
    - Assinatura do termo de compromisso de estágio
-   Candidaturas das vagas 1–3 vêm da tela de entrevistas.
+   Candidaturas das vagas 1–3 vêm da tela de entrevistas até a
+   entrevista ser realizada; depois ficam em radar:minhas.
    ========================================================== */
 
 const $ = (s) => document.querySelector(s);
@@ -51,7 +52,7 @@ const diaRelativo = (haDias) => haDias === 0 ? "hoje" : haDias === 1 ? "ontem" :
 
 // Candidaturas que andam pela tela de entrevistas: etapa calculada a partir dela.
 function vinculadas() {
-  return Object.entries(VINCULADAS_AGENDA).map(([vid, cid]) => {
+  return Object.entries(VINCULADAS_AGENDA).filter(([vid]) => !proprias.some((c) => c.vaga === Number(vid))).map(([vid, cid]) => {
     const a = agendaEst.find((x) => x.id === cid);
     const v = vaga(Number(vid));
     const historico = clonar(HISTORICO_AGENDA[cid]);
@@ -63,10 +64,10 @@ function vinculadas() {
     if (a.status === "cancelada") { situacao = "cancelada"; motivo = a.motivo; historico.push({ haDias: 0, icone: "ti-ban", texto: "Candidatura cancelada: prazo para escolher horário expirou" }); }
     if (a.status === "desistiu") { situacao = "desistiu"; motivo = a.motivo; historico.push({ haDias: 0, icone: "ti-door-exit", texto: "Você desistiu da vaga" }); }
     return {
-      id: `a-${cid}`, vaga: Number(vid), etapa: 2, situacao, motivo, vinculada: cid, statusAgenda: a.status,
+      id: `a-${cid}`, vaga: Number(vid), etapa: ETAPA.ENTREVISTA, situacao, motivo, vinculada: cid, statusAgenda: a.status,
       prazoEscolha: Radar.somarDias(Radar.hoje(), a.prazoEscolhaDias), entrevista,
       enviadaHaDias: historico[0].haDias,
-      docs: v.documentos.map((nome) => ({ nome, status: "aprovado", arquivo: `${nome.toLowerCase().normalize("NFD").replace(/[^a-z ]/g, "").replace(/ /g, "_")}.pdf` })),
+      docs: docsAprovados(v),
       historico,
     };
   });
@@ -80,7 +81,7 @@ function enriquecer(c) {
   const h = a.horarios.find((x) => x.id === a.entrevista);
   const e = { ...c, vinculada: a.id, statusAgenda: a.status, prazoEscolha: Radar.somarDias(Radar.hoje(), a.prazoEscolhaDias),
     entrevista: h ? { data: Radar.somarDias(BASE, h.d), ini: h.ini, formato: a.formato } : null };
-  if (c.etapa === 2 && ["desistiu", "cancelada"].includes(a.status)) { e.situacao = a.status; e.motivo = a.motivo; }
+  if ([ETAPA.ENTREVISTA, ETAPA.AVALIACAO].includes(c.etapa) && ["desistiu", "cancelada"].includes(a.status)) { e.situacao = a.status; e.motivo = a.motivo; }
   return e;
 }
 
@@ -108,7 +109,7 @@ function criarAgendaSimulada(c) {
 const ENCERRADAS = ["nao-selecionado", "cancelada", "desistiu", "retirada"];
 const encerrada = (c) => ENCERRADAS.includes(c.situacao);
 // Concluída: aprovada e com o termo de compromisso assinado pelas três partes
-const concluida = (c) => !encerrada(c) && c.etapa === 5;
+const concluida = (c) => !encerrada(c) && c.etapa === ETAPA.INICIO;
 const abaDe = (c) => (encerrada(c) ? "encerradas" : concluida(c) ? "concluidas" : "andamento");
 
 /* ---------- Próxima ação (o que o estudante precisa saber/fazer) ---------- */
@@ -119,14 +120,14 @@ function proxima(c) {
   if (c.situacao === "desistiu") return { tipo: "neutro", icone: "ti-door-exit", titulo: "Você desistiu desta vaga", texto: c.motivo };
   if (c.situacao === "retirada") return { tipo: "neutro", icone: "ti-arrow-back-up", titulo: "Candidatura retirada", texto: c.motivo || "Você saiu deste processo seletivo." };
 
-  if (c.etapa === 0) {
+  if (c.etapa === ETAPA.INSCRICAO) {
     const faltam = c.docs.filter((d) => d.status === "pendente" || d.status === "recusado");
     const prazo = Radar.fmtDiaLongo(Radar.somarDias(Radar.hoje(), v.prazoDias));
     if (faltam.length) return { tipo: "alerta", icone: "ti-file-upload", titulo: `Envie ${faltam.length === 1 ? "1 documento" : `${faltam.length} documentos`} para concluir a inscrição`, texto: `Faltando: ${faltam.map((d) => d.nome).join(", ")}. Inscrições até ${prazo}.`, botao: { rotulo: "Enviar documentos", acao: "ir-docs" } };
     return { tipo: "info", icone: "ti-file-search", titulo: "Documentos em verificação", texto: "O ofertante está conferindo seus arquivos. Você será notificado do resultado." };
   }
-  if (c.etapa === 1) return { tipo: "info", icone: "ti-eye", titulo: "Seu perfil está em análise", texto: `${of.nome} está avaliando os candidatos. Você será notificado quando a pré-seleção for divulgada.` };
-  if (c.etapa === 2) {
+  if (c.etapa === ETAPA.ANALISE) return { tipo: "info", icone: "ti-eye", titulo: "Seu perfil está em análise", texto: `${of.nome} está avaliando os candidatos. Você será notificado quando a pré-seleção for divulgada.` };
+  if (c.etapa === ETAPA.ENTREVISTA) {
     if (c.vinculada) {
       if (c.statusAgenda === "escolher") return { tipo: "alerta", icone: "ti-calendar-time", titulo: "Escolha um horário de entrevista", texto: `Você foi pré-selecionado! Escolha até ${Radar.fmtDiaLongo(c.prazoEscolha)}, ou a candidatura é cancelada automaticamente.`, botao: { rotulo: "Escolher horário", href: `agenda.html?c=${c.vinculada}` } };
       if (c.statusAgenda === "aguardando") return { tipo: "info", icone: "ti-hourglass", titulo: "Aguardando os horários de entrevista", texto: "Você foi pré-selecionado. O ofertante ainda vai divulgar a agenda.", botao: { rotulo: "Ver entrevistas", href: `agenda.html?c=${c.vinculada}` } };
@@ -135,12 +136,13 @@ function proxima(c) {
     }
     return { tipo: "sucesso", icone: "ti-user-check", titulo: "Você foi pré-selecionado", texto: `${of.nome} vai combinar a entrevista com você e depois divulga o resultado.` };
   }
-  if (c.etapa === 4) {
+  if (c.etapa === ETAPA.AVALIACAO) return { tipo: "info", icone: "ti-clipboard-check", titulo: "Entrevista realizada: aguardando a decisão", texto: `${of.nome} está avaliando a sua entrevista. O resultado sai até ${Radar.fmtDiaLongo(Radar.somarDias(Radar.hoje(), PRAZO_RESULTADO_DIAS))} e você será notificado.` };
+  if (c.etapa === ETAPA.TERMO) {
     const a = c.tce.assinaturas;
     if (a.estudante === null) return { tipo: "alerta", icone: "ti-signature", titulo: "Você foi aprovado! Assine o termo de compromisso", texto: `${of.nome} já assinou. Depois da sua assinatura, a universidade valida o termo.`, botao: { rotulo: "Revisar e assinar", acao: "assinar" } };
     return { tipo: "info", icone: "ti-building-bank", titulo: "Aguardando a assinatura da universidade", texto: "A Comissão de Graduação (COMGRAD) está validando o termo de compromisso." };
   }
-  if (c.etapa === 5) {
+  if (c.etapa === ETAPA.INICIO) {
     const inicio = Radar.somarDias(Radar.hoje(), c.tce.inicioEmDias);
     return { tipo: "sucesso", icone: "ti-confetti", titulo: `Tudo pronto! Você começa em ${Radar.fmtDiaLongo(inicio)}`, texto: "O termo de compromisso foi assinado pelas três partes.", botao: { rotulo: "Ver termo", acao: "ver-termo" } };
   }
@@ -152,7 +154,7 @@ function renderMetricas() {
   const ts = todas();
   const ativas = ts.filter((c) => abaDe(c) === "andamento");
   const pendentes = ativas.filter((c) => proxima(c).tipo === "alerta").length;
-  const entrevistas = ts.filter((c) => c.statusAgenda === "marcada" && !encerrada(c)).length;
+  const entrevistas = ts.filter((c) => c.statusAgenda === "marcada" && c.etapa === ETAPA.ENTREVISTA && !encerrada(c)).length;
   const aprovadas = ts.filter((c) => c.situacao === "aprovada").length;
   $("#metricas").innerHTML = `
     <div class="metrica-c"><span class="ic"><i class="ti ti-progress"></i></span><span><strong>${ativas.length}</strong><small>Em andamento</small></span></div>
@@ -188,7 +190,7 @@ function renderLista() {
       <span class="item-cand-texto">
         <span class="item-cand-titulo">${v.titulo}</span>
         <span class="item-cand-of" style="display:block;margin-bottom:6px">${of.nome}</span>
-        <span class="mini-progresso ${fim ? "encerrada" : ""}" aria-label="Etapa ${c.etapa + 1} de 6">${ETAPAS.map((_, i) => `<span class="${i < c.etapa || c.etapa === 5 ? "feito" : i === c.etapa ? "atual" : ""}"></span>`).join("")}</span>
+        <span class="mini-progresso ${fim ? "encerrada" : ""}" aria-label="Etapa ${c.etapa + 1} de ${ETAPAS.length}">${ETAPAS.map((_, i) => `<span class="${pulada(c, i) ? "" : i < c.etapa || c.etapa === ETAPA.INICIO ? "feito" : i === c.etapa ? "atual" : ""}"></span>`).join("")}</span>
         <span class="acao-linha ${p.tipo}"><i class="ti ${p.icone}"></i>${p.titulo}</span>
       </span>
     </button>`;
@@ -196,18 +198,22 @@ function renderLista() {
 }
 
 /* ---------- Detalhe ---------- */
+// Recusado antes da entrevista: as etapas que não aconteceram não aparecem como feitas
+function pulada(c, i) { return c.situacao === "nao-selecionado" && c.etapaAnterior !== undefined && i > c.etapaAnterior && i < c.etapa; }
+
 function renderEtapas(c) {
   const fim = encerrada(c);
   return `<div class="etapas" role="list">${ETAPAS.map((nome, i) => {
     let cls = "", conteudo = i + 1;
-    if (i < c.etapa || c.etapa === 5) { cls = "feita"; conteudo = '<i class="ti ti-check"></i>'; }
+    if (pulada(c, i)) conteudo = "–";
+    else if (i < c.etapa || c.etapa === ETAPA.INICIO) { cls = "feita"; conteudo = '<i class="ti ti-check"></i>'; }
     else if (i === c.etapa) { cls = fim ? "parou" : "atual"; if (fim) conteudo = '<i class="ti ti-x"></i>'; }
     return `<div class="etapa ${cls}" role="listitem" aria-current="${i === c.etapa}"><div class="etapa-bola">${conteudo}</div><div class="etapa-nome">${nome}</div></div>`;
   }).join("")}</div>`;
 }
 
 function renderDocs(c) {
-  const editavel = !encerrada(c) && c.etapa <= 1;
+  const editavel = !encerrada(c) && c.etapa <= ETAPA.ANALISE;
   const ROTULO = { pendente: ["neutra", "Pendente"], enviado: ["", "Em verificação"], aprovado: ["sucesso", "Aprovado"], recusado: ["perigo", "Recusado"] };
   const ICONE = { pendente: "ti-file-upload", enviado: "ti-file-search", aprovado: "ti-file-check", recusado: "ti-file-x" };
   return `
@@ -282,7 +288,7 @@ function renderDetalhe() {
     return;
   }
   const v = vaga(c.vaga), of = ofertante(c), t = TIPOS[v.tipo], p = proxima(c);
-  const podeRetirar = !c.vinculada && !encerrada(c) && c.etapa <= 2;
+  const podeRetirar = !c.vinculada && !encerrada(c) && c.etapa <= ETAPA.AVALIACAO;
 
   $("#detalhe").innerHTML = `
   <div class="bloco vaga-topo">
@@ -306,14 +312,14 @@ function renderDetalhe() {
   <div class="proxima ${p.tipo}">
     <i class="ti ${p.icone}"></i>
     <div class="proxima-texto"><strong>${p.titulo}</strong>${p.texto ? `<p>${p.texto}</p>` : ""}
-      ${c.feedback ? `<div class="feedback">“${c.feedback}”</div>` : ""}
+      ${c.feedback ? `<div class="feedback">“${esc(c.feedback)}”</div>` : ""}
     </div>
     ${p.botao ? (p.botao.href
       ? `<a class="btn btn-primario" href="${p.botao.href}">${p.botao.rotulo} <i class="ti ti-arrow-right"></i></a>`
       : `<button class="btn btn-primario" data-acao="${p.botao.acao}">${p.botao.rotulo}</button>`) : ""}
   </div>
 
-  ${c.etapa >= 4 && c.tce ? renderTce(c) : ""}
+  ${c.etapa >= ETAPA.TERMO && c.tce ? renderTce(c) : ""}
   ${renderDocs(c)}
 
   <div class="bloco">
@@ -324,7 +330,7 @@ function renderDetalhe() {
   </div>
 
   ${podeRetirar ? `<div class="acoes-rodape"><span></span><button class="btn btn-texto perigo" data-acao="retirar"><i class="ti ti-arrow-back-up"></i> Retirar candidatura</button></div>` : ""}
-  ${c.vinculada && !encerrada(c) ? `<div class="acoes-rodape"><span style="font-size:13px;color:var(--texto-3)">Para desistir desta vaga, use a tela de entrevistas.</span><a class="btn btn-texto" href="agenda.html?c=${c.vinculada}">Abrir entrevistas</a></div>` : ""}`;
+  ${c.vinculada && !encerrada(c) && c.etapa <= ETAPA.AVALIACAO ? `<div class="acoes-rodape"><span style="font-size:13px;color:var(--texto-3)">Para desistir desta vaga, use a tela de entrevistas.</span><a class="btn btn-texto" href="agenda.html?c=${c.vinculada}">Abrir entrevistas</a></div>` : ""}`;
 }
 
 function render() {
@@ -357,8 +363,8 @@ function enviarDocumento(c, i, arquivo) {
     if (!dd || dd.status !== "enviado") return;
     dd.status = "aprovado";
     registrar(cc, "ti-file-check", `Documento aprovado: ${dd.nome}`);
-    if (cc.etapa === 0 && cc.docs.every((x) => x.status === "aprovado")) {
-      cc.etapa = 1;
+    if (cc.etapa === ETAPA.INSCRICAO && cc.docs.every((x) => x.status === "aprovado")) {
+      cc.etapa = ETAPA.ANALISE;
       registrar(cc, "ti-circle-check", "Inscrição concluída: perfil enviado para análise");
       Radar.notificar(`Inscrição concluída em <b>${vaga(cc.vaga).titulo}</b>. Seu perfil está em análise.`, "ti-circle-check", `candidaturas.html?c=${cc.id}`);
     } else {
@@ -413,7 +419,7 @@ function assinarTermo() {
     const cc = proprias.find((x) => x.id === c.id);
     if (!cc || cc.tce.assinaturas.universidade !== null) return;
     cc.tce.assinaturas.universidade = 0;
-    cc.etapa = 5;
+    cc.etapa = ETAPA.INICIO;
     registrar(cc, "ti-building-bank", "Termo validado e assinado pela universidade");
     registrar(cc, "ti-confetti", "Termo de compromisso emitido");
     if (atualId === cc.id) aba = "concluidas";
@@ -424,55 +430,62 @@ function assinarTermo() {
 }
 
 /* ---------- Eventos simulados ---------- */
+function realizarEntrevista(visao) {
+  if (visao.vinculada && visao.statusAgenda !== "marcada") return "Antes, escolha um horário na tela de Entrevistas.";
+  const c = registrarEntrevistaRealizada(agendaEst, proprias, visao.vaga);
+  Radar.salvar("radar:agenda", agendaEst);
+  const of = ofertante(c), titulo = vaga(c.vaga).titulo;
+  Radar.notificar(`Entrevista realizada em <b>${titulo}</b>. <b>${of.nome}</b> vai avaliar e divulgar o resultado.`, "ti-clipboard-check", `candidaturas.html?c=${c.id}`);
+  if (vaga(c.vaga).ofertante === Radar.ofertanteId()) Radar.notificar(`A entrevista com <b>${esc(Radar.estudante().nome)}</b> para <b>${titulo}</b> foi realizada. Registre a decisão.`, "ti-clipboard-check", `pos-entrevista.html?vaga=${c.vaga}`, "ofertante");
+  return null;
+}
+
 const EVENTOS = {
   avancar(c) {
-    if (!c) return "Esta candidatura avança pela tela de Entrevistas.";
-    if (encerrada(c)) return "Esta candidatura já foi encerrada.";
+    const visao = todas().find((x) => x.id === atualId);
+    if (!visao) return "Abra uma candidatura.";
+    if (encerrada(visao)) return "Esta candidatura já foi encerrada.";
+    if (visao.etapa === ETAPA.ENTREVISTA) return realizarEntrevista(visao);
     const titulo = vaga(c.vaga).titulo;
-    if (c.etapa === 0) {
+    if (c.etapa === ETAPA.INSCRICAO) {
       c.docs.forEach((d) => { d.status = "aprovado"; d.arquivo = d.arquivo || "documento.pdf"; delete d.obs; });
-      c.etapa = 1;
+      c.etapa = ETAPA.ANALISE;
       registrar(c, "ti-file-check", "Documentos aprovados");
       Radar.notificar(`Documentos aprovados em <b>${titulo}</b>. Seu perfil está em análise.`, "ti-file-check", `candidaturas.html?c=${c.id}`);
-    } else if (c.etapa === 1) {
-      c.etapa = 2;
+    } else if (c.etapa === ETAPA.ANALISE) {
+      c.etapa = ETAPA.ENTREVISTA;
       registrar(c, "ti-user-check", "Aprovado na pré-seleção");
       if (vaga(c.vaga).ofertante !== Radar.ofertanteId()) {
         criarAgendaSimulada(c);
         registrar(c, "ti-calendar-plus", "Agenda de entrevistas disponível");
       }
       Radar.notificar(`Você foi pré-selecionado em <b>${titulo}</b>!`, "ti-user-check", `candidaturas.html?c=${c.id}`);
-    } else if (c.etapa === 2) {
-      c.etapa = 4;
-      c.situacao = "aprovada";
-      c.tce = { inicioEmDias: 21, vigenciaMeses: 6, apolice: "Seguro nº 0981.2026.034", supervisor: "Coordenação da unidade", orientador: "Prof. Marcelo Antunes (INF)", assinaturas: { ofertante: 0, estudante: null, universidade: null } };
-      registrar(c, "ti-trophy", "Aprovado para a vaga");
-      registrar(c, "ti-signature", `Termo de compromisso assinado por ${ofertante(c).nome}`);
+    } else if (c.etapa === ETAPA.AVALIACAO) {
+      aprovarCandidatura(c, ofertante(c).nome, "Coordenação da unidade");
       Radar.notificar(`Você foi aprovado em <b>${titulo}</b>! Assine o termo de compromisso.`, "ti-trophy", `candidaturas.html?c=${c.id}`);
     } else {
-      return c.etapa === 4 ? "Agora é a sua vez: assine o termo de compromisso." : "Esta candidatura já está concluída.";
+      return c.etapa === ETAPA.TERMO ? "Agora é a sua vez: assine o termo de compromisso." : "Esta candidatura já está concluída.";
     }
     return null;
   },
   "recusar-doc"(c) {
     if (!c) return "Os documentos desta candidatura já foram aprovados pela tela de Entrevistas.";
-    if (encerrada(c) || c.etapa > 1) return "Só é possível recusar documentos durante a inscrição ou a análise.";
+    if (encerrada(c) || c.etapa > ETAPA.ANALISE) return "Só é possível recusar documentos durante a inscrição ou a análise.";
     const d = c.docs.find((x) => x.status === "aprovado" || x.status === "enviado");
     if (!d) return "Não há documentos enviados para recusar.";
     d.status = "recusado";
     d.obs = "Documento com mais de 30 dias. Envie uma versão atualizada.";
-    c.etapa = 0;
+    c.etapa = ETAPA.INSCRICAO;
     registrar(c, "ti-file-x", `${d.nome} recusado pelo ofertante`);
     Radar.notificar(`<b>${d.nome}</b> foi recusado em <b>${vaga(c.vaga).titulo}</b>. Envie novamente.`, "ti-file-alert", `candidaturas.html?c=${c.id}`);
     return null;
   },
   "nao-selecionar"(c) {
-    if (!c) return "Esta candidatura avança pela tela de Entrevistas.";
-    if (encerrada(c) || c.etapa > 2 || c.etapa === 0) return "Use em uma candidatura em análise ou com entrevista.";
-    c.etapa = 3;
-    c.situacao = "nao-selecionado";
-    c.feedback = "Agradecemos o seu interesse! Nesta seleção priorizamos candidatos de semestres mais avançados. Continue de olho nas próximas oportunidades.";
-    registrar(c, "ti-mood-empty", "Resultado divulgado: não selecionado");
+    if (!c) return "Primeiro avance a etapa: a entrevista precisa ter sido realizada.";
+    if (encerrada(enriquecer(c)) || ![ETAPA.ANALISE, ETAPA.AVALIACAO].includes(c.etapa)) return "Use em uma candidatura em análise ou em avaliação, depois da entrevista.";
+    recusarCandidatura(c, c.etapa === ETAPA.AVALIACAO
+      ? "Obrigado pela entrevista! Você se comunicou muito bem, mas seguimos com um candidato com mais experiência prática na área. Esperamos ver você em próximas vagas."
+      : "Agradecemos o seu interesse! Nesta seleção priorizamos candidatos de semestres mais avançados. Continue de olho nas próximas oportunidades.");
     Radar.notificar(`Resultado de <b>${vaga(c.vaga).titulo}</b> divulgado.`, "ti-mail", `candidaturas.html?c=${c.id}`);
     return null;
   },

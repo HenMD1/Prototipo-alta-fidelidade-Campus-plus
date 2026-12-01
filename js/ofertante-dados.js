@@ -21,6 +21,9 @@ const OFERTANTE_INICIAL = {
           mensagens: [{ de: "candidato", texto: "Obrigada! Confirmo a entrevista.", quando: "há 1 hora" }] },
         { id: "bruno", nome: "Bruno Teixeira", curso: "Ciência da Computação · 4º semestre", status: "marcada", slot: 107, mensagens: [] },
         { id: "camila", nome: "Camila Duarte", curso: "Sistemas de Informação · 7º semestre", status: "marcada", slot: 111, mensagens: [] },
+        // Já entrevistados (aparecem em Pós-entrevista, aguardando a decisão)
+        { id: "paula", nome: "Paula Freitas", curso: "Ciência da Computação · 6º semestre", status: "marcada", slot: null, realizada: true, realizadaHaDias: 1, mensagens: [] },
+        { id: "otavio", nome: "Otávio Lemos", curso: "Engenharia de Computação · 4º semestre", status: "marcada", slot: null, realizada: true, realizadaHaDias: 2, mensagens: [] },
         { id: "diego", nome: "Diego Martins", curso: "Engenharia de Computação · 5º semestre", status: "escolher", mensagens: [] },
         { id: "eduarda", nome: "Eduarda Lopes", curso: "Ciência da Computação · 3º semestre", status: "escolher", mensagens: [] },
       ],

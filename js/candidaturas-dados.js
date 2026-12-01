@@ -7,7 +7,10 @@
    As demais ficam guardadas aqui.
    ========================================================== */
 
-const ETAPAS = ["Inscrição", "Análise", "Entrevista", "Resultado", "Termo de compromisso", "Início"];
+const ETAPAS = ["Inscrição", "Análise", "Entrevista", "Avaliação", "Resultado", "Termo de compromisso", "Início"];
+const ETAPA = { INSCRICAO: 0, ANALISE: 1, ENTREVISTA: 2, AVALIACAO: 3, RESULTADO: 4, TERMO: 5, INICIO: 6 };
+// Prazo do ofertante para divulgar o resultado depois da entrevista
+const PRAZO_RESULTADO_DIAS = 7;
 
 // Vagas cujo andamento vem da tela de entrevistas: vaga → id da candidatura em agenda-dados.js
 const VINCULADAS_AGENDA = { 1: 1, 2: 2, 3: 3 };
@@ -39,7 +42,7 @@ const CANDIDATURAS_ESTUDANTE = [
     ],
   },
   {
-    id: "c-agro", vaga: 14, etapa: 4, situacao: "aprovada", enviadaHaDias: 18,
+    id: "c-agro", vaga: 14, etapa: ETAPA.TERMO, situacao: "aprovada", enviadaHaDias: 18,
     docs: [
       { nome: "Histórico escolar", status: "aprovado", arquivo: "historico.pdf" },
       { nome: "Currículo", status: "aprovado", arquivo: "curriculo_joao.pdf" },
@@ -58,7 +61,7 @@ const CANDIDATURAS_ESTUDANTE = [
     ],
   },
   {
-    id: "c-pixel", vaga: 6, etapa: 3, situacao: "nao-selecionado", enviadaHaDias: 25,
+    id: "c-pixel", vaga: 6, etapa: ETAPA.RESULTADO, situacao: "nao-selecionado", enviadaHaDias: 25,
     docs: [
       { nome: "Portfólio", status: "aprovado", arquivo: "portfolio_joao.pdf" },
       { nome: "Currículo", status: "aprovado", arquivo: "curriculo_joao.pdf" },
@@ -91,6 +94,48 @@ const HISTORICO_AGENDA = {
     { haDias: 2, icone: "ti-user-check", texto: "Aprovado na pré-seleção" },
   ],
 };
+
+/* ---------- Depois da entrevista (usado pelas telas do estudante e do ofertante) ---------- */
+// Documentos já conferidos: para chegar à entrevista, todos precisam estar aprovados
+function docsAprovados(v) {
+  return v.documentos.map((nome) => ({ nome, status: "aprovado", arquivo: `${nome.toLowerCase().normalize("NFD").replace(/[^a-z ]/g, "").trim().replace(/ /g, "_")}.pdf` }));
+}
+
+function entrevistaRealizada(a) { return !!a && a.status === "marcada" && !!a.realizada; }
+
+// A entrevista do estudante aconteceu: a candidatura sai de "Entrevista" e vai para "Avaliação".
+// Nas vagas 1–3 a candidatura só existia na agenda; a partir daqui ela passa para radar:minhas.
+function registrarEntrevistaRealizada(listaAgenda, listaMinhas, vid) {
+  const a = listaAgenda.find((x) => x.oportunidade === vid);
+  if (a) a.realizada = true;
+  let c = listaMinhas.find((x) => x.vaga === vid && x.situacao !== "retirada");
+  if (!c && VINCULADAS_AGENDA[vid]) {
+    const historico = JSON.parse(JSON.stringify(HISTORICO_AGENDA[VINCULADAS_AGENDA[vid]]));
+    c = { id: `a-${VINCULADAS_AGENDA[vid]}`, vaga: vid, situacao: "andamento", enviadaHaDias: historico[0].haDias,
+      docs: docsAprovados(OPORTUNIDADES.find((o) => o.id === vid)), historico };
+    listaMinhas.unshift(c);
+  }
+  if (!c) return null;
+  c.etapa = ETAPA.AVALIACAO;
+  c.historico.push({ haDias: 0, icone: "ti-video", texto: "Entrevista realizada: em avaliação pelo ofertante" });
+  return c;
+}
+
+function aprovarCandidatura(c, nomeOfertante, supervisor) {
+  c.etapa = ETAPA.TERMO;
+  c.situacao = "aprovada";
+  c.tce = { inicioEmDias: 21, vigenciaMeses: 6, apolice: "Seguro nº 0981.2026.034", supervisor, orientador: "Prof. Marcelo Antunes (INF)", assinaturas: { ofertante: 0, estudante: null, universidade: null } };
+  c.historico.push({ haDias: 0, icone: "ti-trophy", texto: "Aprovado para a vaga" });
+  c.historico.push({ haDias: 0, icone: "ti-signature", texto: `Termo de compromisso assinado por ${nomeOfertante}` });
+}
+
+function recusarCandidatura(c, retorno) {
+  c.etapaAnterior = c.etapa;   // até onde o candidato chegou
+  c.etapa = ETAPA.RESULTADO;
+  c.situacao = "nao-selecionado";
+  c.feedback = retorno;
+  c.historico.push({ haDias: 0, icone: "ti-mood-empty", texto: "Resultado divulgado: não selecionado" });
+}
 
 // Ambiente "do zero": o estudante criado começa sem candidaturas.
 if (Radar.ambiente === "zero") {

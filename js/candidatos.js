@@ -1,125 +1,22 @@
 /* ==========================================================
    Candidatos — visão do ofertante
    Casos de uso: "Visualizar estudantes inscritos em oportunidade"
-   <<extend>> "Visualizar documentos dos estudantes", e os métodos
-   Ofertante.aprovarCandidatura / rejeitarCandidatura.
-
-   Fontes dos candidatos de cada vaga:
-   - em análise (fictícios):        radar:triagem
-   - pré-selecionados (agenda):     radar:ofertante
-   - João na vaga 1:            radar:agenda (tela de entrevistas)
-   - João em outras vagas:      radar:minhas (Minhas candidaturas)
+   <<extend>> "Visualizar documentos dos estudantes" e a
+   pré-seleção. A decisão depois da entrevista (aprovar ou não)
+   fica em pos-entrevista.html. Dados e decisões: js/selecao.js.
    ========================================================== */
 
-const $ = (s) => document.querySelector(s);
-const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const clonar = (x) => JSON.parse(JSON.stringify(x));
-const OF_ID = Radar.ofertanteId();   // TechSul na demonstração; a empresa criada no teste do zero
-const EST = Radar.estudante();
-const SELO_EST = Radar.ambiente === "demo" ? "conta demo" : "conta de teste";
 const FASES = [
   { id: "analise", nome: "Em análise", cor: "#8a93a6", ajuda: "Confira documentos e compatibilidade" },
   { id: "preselecionado", nome: "Pré-selecionados", cor: "#2453c6", ajuda: "Na etapa de entrevista" },
+  { id: "avaliacao", nome: "Em avaliação", cor: "#8a5cd1", ajuda: "Entrevista realizada, falta a decisão" },
   { id: "aprovado", nome: "Aprovados", cor: "#16a36a", ajuda: "Termo de compromisso em assinatura" },
   { id: "rejeitado", nome: "Não selecionados", cor: "#d33b3b", ajuda: "Receberam o seu retorno" },
 ];
-const CORES = ["#2b8a4b", "#5b3fbf", "#c2611f", "#1d8f8f", "#b4416b", "#3a6fd8", "#7a4b2a", "#6b3fa0"];
-const cor = (n) => CORES[[...n].reduce((s, c) => s + c.charCodeAt(0), 0) % CORES.length];
-const iniciais = (n) => n.split(" ").map((p) => p[0]).slice(0, 2).join("");
-const vaga = (id) => OPORTUNIDADES.find((o) => o.id === id);
 
-let triagem, ofs, agenda, minhas;
 let vagaId = Number(new URLSearchParams(location.search).get("vaga")) || 1;
 let abertoChave = null;
 let pendenteMotivo = null;   // ação aguardando o texto do modal
-
-/* ---------- Estado ---------- */
-function carregar() {
-  triagem = Radar.ler("radar:triagem", null) || clonar(TRIAGEM_INICIAL);
-  ofs = Radar.ler("radar:ofertante", null) || clonar(OFERTANTE_INICIAL);
-  agenda = Radar.ler("radar:agenda", null) || clonar(CANDIDATURAS_INICIAIS);
-  minhas = Radar.ler("radar:minhas", null) || clonar(CANDIDATURAS_ESTUDANTE);
-  // Candidaturas feitas no mural que "Minhas candidaturas" ainda não registrou
-  Radar.ler("radar:candidaturas", []).forEach((vid) => {
-    if (VINCULADAS_AGENDA[vid] || minhas.some((c) => c.vaga === vid && c.situacao !== "retirada")) return;
-    const v = vaga(vid);
-    if (!v) return;
-    minhas = minhas.filter((c) => c.vaga !== vid);
-    minhas.unshift({ id: `m-${vid}`, vaga: vid, etapa: 0, situacao: "andamento", enviadaHaDias: 0,
-      docs: v.documentos.map((nome) => ({ nome, status: "pendente" })), historico: [{ haDias: 0, icone: "ti-send", texto: "Inscrição iniciada pelo mural" }] });
-  });
-}
-function salvar() {
-  Radar.salvar("radar:triagem", triagem);
-  Radar.salvar("radar:ofertante", ofs);
-  Radar.salvar("radar:agenda", agenda);
-  Radar.salvar("radar:minhas", minhas);
-}
-
-function perfilEstudante() {
-  const p = Radar.ler("radar:perfil-estudante", null);
-  return { curso: p?.curso || EST.curso || "Ciência da Computação", semestre: p?.semestre || EST.semestre || 5, horas: p?.horas || 20, dias: p?.dias || ["seg", "ter", "qua", "qui", "sex"] };
-}
-
-// Horários da agenda de uma vaga: ficam na candidatura do estudante real, se houver, ou no registro da vaga.
-function horariosDaVaga(vid) {
-  return agenda.find((x) => x.oportunidade === vid)?.horarios || ofs.vagas[vid]?.horarios || [];
-}
-function textoEntrevista(h) {
-  return h ? `${Radar.fmtDia(Radar.somarDias(Radar.proximaSegunda(), h.d))}, ${h.ini}` : null;
-}
-
-/* ---------- Lista única de candidatos de uma vaga ---------- */
-function candidatos(vid) {
-  const v = vaga(vid);
-  const lista = [];
-  const docsOk = () => v.documentos.map((nome) => ({ nome, status: "aprovado", arquivo: `${nome.toLowerCase().normalize("NFD").replace(/[^a-z ]/g, "").trim().replace(/ /g, "_")}.pdf` }));
-
-  (triagem.inscritos[vid] || []).forEach((k) => lista.push({
-    chave: `t-${k.id}`, origem: "triagem", ref: k, nome: k.nome, curso: k.curso, semestre: k.semestre,
-    horas: k.horas, dias: k.dias, docs: k.docs, fase: k.fase, motivo: k.motivo, enviadaHaDias: k.enviadaHaDias,
-  }));
-
-  (ofs.vagas[vid]?.candidatos || []).forEach((k) => {
-    if (k.id === ID_ESTUDANTE) {
-      const c = agenda.find((x) => x.oportunidade === vid);
-      if (!c || minhas.some((m) => m.vaga === vid && m.situacao !== "retirada")) return;
-      const p = perfilEstudante();
-      const h = c.horarios.find((x) => x.id === c.entrevista);
-      lista.push({
-        chave: "est-agenda", origem: "est-agenda", ref: c, nome: EST.nome, demo: true, ...p, docs: docsOk(),
-        fase: ["desistiu", "cancelada"].includes(c.status) ? "rejeitado" : "preselecionado",
-        statusAgenda: c.status, entrevista: h ? `${Radar.fmtDia(Radar.somarDias(Radar.proximaSegunda(), h.d))}, ${h.ini}` : null,
-        motivo: c.status === "desistiu" ? "O candidato desistiu da vaga." : c.status === "cancelada" ? "Não escolheu horário até o prazo." : null,
-        conversa: `${vid}-estudante`,
-      });
-      return;
-    }
-    const dec = triagem.decisoes[`${vid}-${k.id}`];
-    const [curso, sem] = k.curso.split(" · ");
-    const h = horariosDaVaga(vid).find((x) => x.id === k.slot);
-    lista.push({
-      chave: `p-${k.id}`, origem: "pre", ref: k, nome: k.nome, curso, semestre: parseInt(sem, 10) || null,
-      horas: v.cargaHoraria, dias: v.dias, docs: docsOk(), fase: dec?.fase || "preselecionado", motivo: dec?.motivo,
-      statusAgenda: k.status, entrevista: h ? `${Radar.fmtDia(Radar.somarDias(Radar.proximaSegunda(), h.d))}, ${h.ini}` : null,
-      conversa: `${vid}-${k.id}`,
-    });
-  });
-
-  minhas.filter((c) => c.vaga === vid && !VINCULADAS_AGENDA[vid] && c.situacao !== "retirada").forEach((c) => {
-    const ag = agenda.find((x) => x.oportunidade === vid);
-    let fase = c.situacao === "nao-selecionado" ? "rejeitado" : c.etapa >= 4 ? "aprovado" : c.etapa === 2 ? "preselecionado" : "analise";
-    if (ag && c.etapa === 2 && ["desistiu", "cancelada"].includes(ag.status)) fase = "rejeitado";
-    lista.push({
-      chave: "est-minhas", origem: "est-minhas", ref: c, nome: EST.nome, demo: true, ...perfilEstudante(),
-      docs: c.docs, fase, motivo: c.feedback || (ag?.status === "desistiu" ? "O candidato desistiu da vaga." : ag?.status === "cancelada" ? "Não escolheu horário até o prazo." : null),
-      enviadaHaDias: c.enviadaHaDias, tce: c.tce,
-      statusAgenda: ag?.status, entrevista: ag ? textoEntrevista(ag.horarios.find((x) => x.id === ag.entrevista)) : null,
-      conversa: ag ? `${vid}-estudante` : null,
-    });
-  });
-  return lista;
-}
 
 /* ---------- Compatibilidade com a vaga ---------- */
 function compat(k, v) {
@@ -140,10 +37,6 @@ function resumoDocs(docs) {
 }
 
 /* ---------- Renderização ---------- */
-function minhasVagasDoOfertante() {
-  return OPORTUNIDADES.filter((o) => o.ofertante === OF_ID && o.status !== "rascunho");
-}
-
 function renderVagas() {
   const vagas = minhasVagasDoOfertante();
   if (!vagas.some((v) => v.id === vagaId)) vagaId = vagas[0]?.id;
@@ -166,6 +59,7 @@ function card(k, v) {
       : k.origem === "est-minhas" ? '<span class="etiqueta info">Combinar entrevista</span>'
       : `<span class="etiqueta neutra">${k.statusAgenda === "aguardando" ? "Aguardando agenda" : "Sem horário"}</span>`);
   }
+  if (k.fase === "avaliacao") tags.push('<span class="etiqueta alerta"><i class="ti ti-clipboard-check"></i>Aguarda decisão</span>');
   if (k.fase === "aprovado") tags.push(k.tce?.assinaturas?.estudante !== null && k.tce ? '<span class="etiqueta sucesso">Termo assinado</span>' : '<span class="etiqueta info"><i class="ti ti-signature"></i>Termo em assinatura</span>');
   if (k.fase === "rejeitado") tags.push(`<span class="etiqueta neutra">${k.statusAgenda === "desistiu" ? "Desistiu" : k.statusAgenda === "cancelada" ? "Prazo expirou" : "Retorno enviado"}</span>`);
   return `
@@ -212,9 +106,8 @@ function renderFicha() {
   const v = vaga(vagaId), c = compat(k, v);
   const situacao = {
     analise: ["info", "ti-eye", "Inscrição em análise. Confira os documentos e decida se o candidato segue para a entrevista."],
-    preselecionado: k.origem === "est-agenda"
-      ? ["info", "ti-calendar", `Pré-selecionado. ${k.entrevista ? `Entrevista: ${k.entrevista}.` : "Ainda não escolheu horário."} O resultado desta vaga fica fora do protótipo: para demonstrar a aprovação, candidate-se pelo mural ao Estágio em DevOps.`]
-      : ["info", "ti-calendar", `Pré-selecionado para entrevista. ${k.entrevista ? `Entrevista marcada: ${k.entrevista}.` : "Ainda sem horário marcado."}`],
+    preselecionado: ["info", "ti-calendar", `Pré-selecionado para entrevista. ${k.entrevista ? `Entrevista marcada: ${k.entrevista}. Depois dela, marque como realizada para decidir.` : "Ainda sem horário marcado."}`],
+    avaliacao: ["alerta", "ti-clipboard-check", "Entrevista realizada. Avalie e registre a decisão em Pós-entrevista."],
     aprovado: ["sucesso", "ti-trophy", "Aprovado. O termo de compromisso foi gerado e enviado para assinatura do estudante e da universidade."],
     rejeitado: ["neutro", "ti-mail", k.motivo ? `Retorno enviado: “${esc(k.motivo)}”` : "Candidatura encerrada."],
   }[k.fase];
@@ -259,7 +152,9 @@ function renderFicha() {
       ${k.fase === "preselecionado" && (k.origem !== "est-minhas" || k.statusAgenda) ? `<a class="btn" href="agenda-ofertante.html?vaga=${vagaId}"><i class="ti ti-calendar-cog"></i> Agenda</a>` : ""}
       <div class="dir">
         ${k.fase === "analise" ? '<button class="btn btn-texto perigo" style="color:var(--perigo)" data-acao="rejeitar">Não selecionar</button><button class="btn btn-primario" data-acao="preselecionar"><i class="ti ti-user-check"></i> Pré-selecionar</button>' : ""}
-        ${k.fase === "preselecionado" && k.origem !== "est-agenda" ? '<button class="btn btn-texto perigo" style="color:var(--perigo)" data-acao="rejeitar">Não selecionar</button><button class="btn btn-primario" data-acao="aprovar"><i class="ti ti-trophy"></i> Aprovar</button>' : ""}
+        ${k.fase === "preselecionado" && k.origem !== "est-agenda" ? '<button class="btn btn-texto perigo" style="color:var(--perigo)" data-acao="rejeitar">Não selecionar</button>' : ""}
+        ${k.fase === "preselecionado" ? `<button class="btn btn-primario" data-acao="realizada" ${podeRealizar(k) ? "" : 'disabled title="O candidato ainda não tem entrevista marcada"'}><i class="ti ti-check"></i> Entrevista realizada</button>` : ""}
+        ${k.fase === "avaliacao" ? `<a class="btn btn-primario" href="pos-entrevista.html?vaga=${vagaId}&c=${k.chave}"><i class="ti ti-clipboard-check"></i> Avaliar e decidir</a>` : ""}
       </div>
     </div>`;
 }
@@ -325,8 +220,8 @@ function aprovarDoc(i) {
   if (k.origem === "est-minhas") {
     const c = k.ref;
     registrarEstudante(c, "ti-file-check", `Documento aprovado: ${d.nome}`);
-    if (c.etapa === 0 && c.docs.every((x) => x.status === "aprovado")) {
-      c.etapa = 1;
+    if (c.etapa === ETAPA.INSCRICAO && c.docs.every((x) => x.status === "aprovado")) {
+      c.etapa = ETAPA.ANALISE;
       registrarEstudante(c, "ti-circle-check", "Inscrição concluída: perfil enviado para análise");
     }
     Radar.notificar(`<b>${d.nome}</b> aprovado em <b>${esc(vaga(vagaId).titulo)}</b>.`, "ti-file-check", `candidaturas.html?c=${c.id}`, "estudante");
@@ -340,7 +235,7 @@ function recusarDoc(i, motivo) {
   d.status = "recusado"; d.obs = motivo;
   if (k.origem === "est-minhas") {
     const c = k.ref;
-    c.etapa = 0;
+    c.etapa = ETAPA.INSCRICAO;
     registrarEstudante(c, "ti-file-x", `${d.nome} recusado pelo ofertante`);
     Radar.notificar(`<b>${d.nome}</b> foi recusado em <b>${esc(vaga(vagaId).titulo)}</b>: ${esc(motivo)}`, "ti-file-alert", `candidaturas.html?c=${c.id}`, "estudante");
   }
@@ -356,7 +251,7 @@ function preselecionar() {
   }
   if (k.origem === "est-minhas") {
     const c = k.ref;
-    c.etapa = 2;
+    c.etapa = ETAPA.ENTREVISTA;
     registrarEstudante(c, "ti-user-check", "Aprovado na pré-seleção");
     const ov = garantirVagaAgenda(ofs, vagaId);
     let agId = agenda.find((x) => x.oportunidade === vagaId)?.id;
@@ -387,40 +282,6 @@ function preselecionar() {
   Radar.toast(`Pré-seleção registrada: ${k.nome} entrou na agenda de entrevistas.`, "ti-user-check");
 }
 
-function aprovar() {
-  const k = atual(), v = vaga(vagaId);
-  if (k.origem === "est-minhas") {
-    const c = k.ref;
-    c.etapa = 4; c.situacao = "aprovada";
-    c.tce = { inicioEmDias: 21, vigenciaMeses: 6, apolice: "Seguro nº 0981.2026.034", supervisor: Radar.conta("ofertante") ? `${Radar.conta("ofertante").responsavel}, ${OFERTANTES[OF_ID].nome}` : "Mariana Souza, tech lead", orientador: "Prof. Marcelo Antunes (INF)", assinaturas: { ofertante: 0, estudante: null, universidade: null } };
-    registrarEstudante(c, "ti-trophy", "Aprovado para a vaga");
-    registrarEstudante(c, "ti-signature", `Termo de compromisso assinado por ${OFERTANTES[OF_ID].nome}`);
-    Radar.notificar(`Você foi aprovado em <b>${esc(v.titulo)}</b>! Assine o termo de compromisso.`, "ti-trophy", `candidaturas.html?c=${c.id}`, "estudante");
-  } else if (k.origem === "pre") {
-    triagem.decisoes[`${vagaId}-${k.ref.id}`] = { fase: "aprovado" };
-  } else {
-    k.ref.fase = "aprovado";
-  }
-  salvar(); render();
-  Radar.toast(`Aprovação registrada para ${k.nome}. O termo de compromisso foi enviado para assinatura.`, "ti-trophy");
-}
-
-function rejeitar(motivo) {
-  const k = atual(), v = vaga(vagaId);
-  if (k.origem === "est-minhas") {
-    const c = k.ref;
-    c.etapa = 3; c.situacao = "nao-selecionado"; c.feedback = motivo;
-    registrarEstudante(c, "ti-mood-empty", "Resultado divulgado: não selecionado");
-    Radar.notificar(`Resultado de <b>${esc(v.titulo)}</b> divulgado.`, "ti-mail", `candidaturas.html?c=${c.id}`, "estudante");
-  } else if (k.origem === "pre") {
-    triagem.decisoes[`${vagaId}-${k.ref.id}`] = { fase: "rejeitado", motivo };
-  } else {
-    k.ref.fase = "rejeitado"; k.ref.motivo = motivo;
-  }
-  salvar(); render();
-  Radar.toast(`Retorno enviado a ${k.nome}.`, "ti-mail");
-}
-
 /* ---------- Modal de motivo (recusar documento / não selecionar) ---------- */
 function pedirMotivo(tipo, i) {
   const k = atual();
@@ -442,7 +303,13 @@ $("#mm-confirmar").addEventListener("click", () => {
   const texto = $("#mm-motivo").value.trim();
   if (texto.length < 10) { $("#mm-erro").textContent = "Escreva pelo menos uma frase explicando ao candidato."; $("#mm-motivo").focus(); return; }
   $("#modal-motivo").close();
-  if (pendenteMotivo.tipo === "doc") recusarDoc(pendenteMotivo.i, texto); else rejeitar(texto);
+  if (pendenteMotivo.tipo === "doc") recusarDoc(pendenteMotivo.i, texto);
+  else {
+    const k = atual();
+    rejeitar(k, vagaId, texto);
+    render();
+    Radar.toast(`Retorno enviado a ${k.nome}.`, "ti-mail");
+  }
 });
 $("#mm-motivo").addEventListener("input", () => ($("#mm-erro").textContent = ""));
 
@@ -489,7 +356,13 @@ document.addEventListener("click", (e) => {
   if (!a) return;
   if (a.dataset.acao === "fechar") fecharFicha();
   if (a.dataset.acao === "preselecionar") preselecionar();
-  if (a.dataset.acao === "aprovar") aprovar();
+  if (a.dataset.acao === "realizada") {
+    const k = atual();
+    marcarRealizada(k, vagaId);
+    if (k.origem === "est-agenda") abertoChave = "est-minhas";
+    render();
+    Radar.toast(`Entrevista com ${k.nome} realizada. Agora registre a decisão.`, "ti-clipboard-check");
+  }
   if (a.dataset.acao === "rejeitar") pedirMotivo("candidato");
 });
 document.querySelectorAll("dialog.modal").forEach((d) =>
@@ -501,3 +374,8 @@ window.addEventListener("radar:sincronizar", (e) => {
 
 carregar();
 render();
+{
+  // Ficha indicada no endereço (ex.: "Ver ficha" em Pós-entrevista)
+  const chave = new URLSearchParams(location.search).get("c");
+  if (chave && candidatos(vagaId).some((k) => k.chave === chave)) abrirFicha(chave);
+}
