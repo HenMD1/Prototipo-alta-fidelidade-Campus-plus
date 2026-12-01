@@ -53,7 +53,7 @@ function gradeAulas() {
   if (!perfil || !Array.isArray(perfil.aulas)) return GRADE_AULAS;
   return perfil.aulas
     .filter((a) => a.ini && a.fim && a.fim > a.ini)
-    .map((a) => ({ dia: NUM_DIA[a.dia], ini: a.ini, fim: a.fim, disciplina: a.disciplina || "Aula" }));
+    .flatMap((a) => (a.dias || [a.dia]).map((d) => ({ dia: NUM_DIA[d], ini: a.ini, fim: a.fim, disciplina: a.disciplina || "Aula" })));
 }
 
 function conflito(h, c) {
