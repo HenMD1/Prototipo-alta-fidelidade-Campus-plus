@@ -29,8 +29,9 @@ Requisito: Python 3 instalado (<https://www.python.org/downloads/>, marcando "Ad
 | Estudante | Entrevistas | `agenda.html` | **Caso de uso 1**: escolher horário, conflitos com aulas, conversa, desistência, fluxos alternativos |
 | Ambos | Mensagens | `mensagens.html` (`?perfil=ofertante`) | Conversa estudante ↔ ofertante, anexos, mensagem para grupo |
 | Ofertante | Minhas vagas | `vagas.html` | Cadastrar e editar vaga em 4 passos com regras da Lei do Estágio; encerrar inscrições com motivo |
-| Ofertante | Candidatos | `candidatos.html` | Triagem por etapa, conferência de documentos, pré-seleção, aprovação e retorno |
+| Ofertante | Candidatos | `candidatos.html` | Triagem por etapa, conferência de documentos e pré-seleção |
 | Ofertante | Agenda de entrevistas | `agenda-ofertante.html` | Montar e alterar agenda (clique e arraste), cancelar entrevista com explicação |
+| Ofertante | Pós-entrevista | `pos-entrevista.html` | Avaliar quem já foi entrevistado e decidir: aprovar (gera o termo de compromisso) ou não aprovar, com retorno obrigatório |
 
 A chave **Estudante | Ofertante** no cabeçalho troca de visão. O menu do avatar tem **Reiniciar demonstração**, que volta todas as telas ao estado inicial.
 
@@ -57,7 +58,8 @@ Caminho completo entre as duas contas:
 3. Estudante envia os documentos (Minhas candidaturas). Para a empresa conferir, troque para o ofertante logo depois do envio.
 4. Ofertante, em Candidatos, aprova os documentos e pré-seleciona. **Simular inscritos** gera concorrentes fictícios.
 5. Ofertante publica horários na Agenda de entrevistas; estudante escolhe um horário.
-6. Os dois conversam em Mensagens; ofertante aprova; estudante assina o termo de compromisso.
+6. Depois da entrevista, o ofertante a marca como realizada (a candidatura vai para a etapa **Avaliação**) e, em Pós-entrevista, aprova ou não aprova.
+7. Se aprovado, o estudante assina o termo de compromisso; se não, recebe o retorno.
 
 Candidaturas em empresas fictícias avançam pelo botão **Simular eventos** (a "empresa" publica uma agenda de entrevistas e responde mensagens automaticamente).
 
@@ -89,14 +91,16 @@ Um roteiro que passa por quase tudo:
 1. Estudante entra, completa o perfil e vê o mural já filtrado.
 2. Candidata-se ao "Estágio em DevOps" e envia os documentos em Minhas candidaturas.
 3. Ofertante, em Candidatos, recusa um documento com motivo; o estudante reenvia.
-4. Ofertante aprova os documentos, pré-seleciona e aprova.
-5. Estudante assina o termo de compromisso; a universidade valida.
+4. Ofertante aprova os documentos, pré-seleciona e publica a agenda; estudante escolhe o horário.
+5. Ofertante marca a entrevista como realizada e, em Pós-entrevista, avalia e aprova.
+6. Estudante assina o termo de compromisso; a universidade valida.
 
 ## Organização do código
 
 - `js/comum.js` — cabeçalho, perfis, notificações, toast e datas (usado por todas as telas)
 - `js/dados.js` — vagas e ofertantes (classes `Oportunidade`, `Ofertante`); também carrega vagas criadas pelo ofertante
 - `js/*-dados.js` — dados fictícios de cada tela (agenda, candidaturas, ofertante, triagem)
+- `js/selecao.js` — candidatos e decisões do ofertante, comum a Candidatos e Pós-entrevista
 - `js/<tela>.js` e `css/<tela>.css` — lógica e estilo de cada tela; `css/style.css` tem os estilos compartilhados
 
 Os comentários no topo de cada arquivo indicam o caso de uso e os critérios de aceitação que ele implementa.
@@ -104,6 +108,6 @@ Os comentários no topo de cada arquivo indicam o caso de uso e os critérios de
 ## Limitações conhecidas
 
 - A conta de ofertante é sempre a TechSul; mensagens e solicitações para outros ofertantes recebem respostas simuladas.
-- Na vaga "Estágio em desenvolvimento web", o resultado final do João fica fora do protótipo; o ciclo completo de aprovação é demonstrado pela vaga "Estágio em DevOps".
+- As entrevistas são sempre em datas futuras; por isso, "Entrevista realizada" é marcada manualmente (ofertante) ou por **Simular eventos** (estudante).
 - Em Minhas candidaturas, os documentos enviados são aprovados automaticamente em ~2,5 s se o estudante continuar na página (simulando o ofertante). Para mostrar a conferência pela empresa, troque de tela logo após o envio.
 - Downloads (termo em PDF) e "Adicionar ao calendário" são simulados.

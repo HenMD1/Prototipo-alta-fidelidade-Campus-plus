@@ -292,3 +292,4 @@ button.usuario:hover .usuario-nome { color: var(--cor-primaria); }
   background: #f3ecfd; color: #6b3fa0; border: 1px solid #dccbf5;
 }
 @media (max-width: 1440px) { .selo-ambiente span { display: none; } .selo-ambiente { padding: 5px 7px; } }
+@media (max-width: 1240px) { .usuario-texto, .usuario-seta { display: none; } }

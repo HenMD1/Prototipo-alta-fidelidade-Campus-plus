@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pós-entrevista · Radar UFRGS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.47.0/tabler-icons.min.css">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/agenda.css">
+  <link rel="stylesheet" href="css/candidaturas.css">
+  <link rel="stylesheet" href="css/candidatos.css">
+  <link rel="stylesheet" href="css/pos-entrevista.css">
+</head>
+<body>
+
+  <!-- Barra superior: montada por js/comum.js -->
+  <header class="topo" data-perfil="ofertante" data-pagina="pos-entrevista"></header>
+
+  <section class="cab-candidatos">
+    <div>
+      <h1>Pós-entrevista</h1>
+      <p>Avalie quem já foi entrevistado e decida se o candidato é aprovado para a vaga.</p>
+    </div>
+    <label class="filtro-vaga">
+      <span class="sr-only">Vaga</span>
+      <select id="filtro-vaga" class="controle"></select>
+    </label>
+  </section>
+
+  <main class="pos-layout">
+    <aside class="pos-lista" aria-label="Candidatos">
+      <div class="abas" role="tablist" id="abas">
+        <button role="tab" data-aba="decidir">A decidir <span id="qtd-decidir"></span></button>
+        <button role="tab" data-aba="proximas">Próximas <span id="qtd-proximas"></span></button>
+        <button role="tab" data-aba="decididos">Decididos <span id="qtd-decididos"></span></button>
+      </div>
+      <div class="lista-itens" id="lista"></div>
+    </aside>
+    <section id="detalhe" class="pos-detalhe" aria-live="polite"></section>
+  </main>
+
+  <!-- Aprovar -->
+  <dialog class="modal" id="modal-aprovar" aria-labelledby="map-titulo">
+    <div class="modal-corpo">
+      <h2 id="map-titulo"></h2>
+      <p id="map-texto"></p>
+    </div>
+    <div class="modal-rodape">
+      <button class="btn" data-fechar>Voltar</button>
+      <button class="btn btn-primario" id="map-confirmar"><i class="ti ti-trophy"></i> Aprovar candidato</button>
+    </div>
+  </dialog>
+
+  <!-- Não aprovar -->
+  <dialog class="modal" id="modal-recusar" aria-labelledby="mrc-titulo">
+    <div class="modal-corpo">
+      <h2 id="mrc-titulo"></h2>
+      <p>A candidatura é encerrada e o candidato recebe o seu retorno. As notas e anotações não são enviadas.</p>
+      <div class="campo">
+        <label for="mrc-motivo">Retorno ao candidato</label>
+        <textarea id="mrc-motivo" placeholder="Obrigado pela entrevista! Seguimos com um candidato com mais experiência em testes automatizados."></textarea>
+        <p class="erro" id="mrc-erro"></p>
+      </div>
+    </div>
+    <div class="modal-rodape">
+      <button class="btn" data-fechar>Voltar</button>
+      <button class="btn btn-perigo" id="mrc-confirmar"><i class="ti ti-send"></i> Não aprovar e enviar retorno</button>
+    </div>
+  </dialog>
+
+  <script src="js/comum.js"></script>
+  <script src="js/dados.js"></script>
+  <script src="js/agenda-dados.js"></script>
+  <script src="js/ofertante-dados.js"></script>
+  <script src="js/candidaturas-dados.js"></script>
+  <script src="js/candidatos-dados.js"></script>
+  <script src="js/selecao.js"></script>
+  <script src="js/pos-entrevista.js"></script>
+</body>
+</html>

@@ -79,7 +79,7 @@ function candidatos(v = vagaId) {
     if (k.id !== ID_ESTUDANTE) return k;
     const c = candEst(v);
     if (!c) return k;
-    return { ...k, nome: Radar.estudante().nome, status: c.status, slot: c.entrevista, estudante: true };
+    return { ...k, nome: Radar.estudante().nome, status: c.status, slot: c.entrevista, realizada: entrevistaRealizada(c), estudante: true };
   });
 }
 
@@ -94,7 +94,7 @@ function reconciliar() {
     const ocupados = new Set(ag.horarios.filter((h) => h.status === "ocupado").map((h) => h.id));
     const ficticios = of.vagas[v].candidatos.filter((k) => k.id !== ID_ESTUDANTE);
     ficticios.forEach((k) => {
-      if (k.status === "marcada" && !ocupados.has(k.slot)) { k.status = "escolher"; k.slot = null; }
+      if (k.status === "marcada" && !k.realizada && !ocupados.has(k.slot)) { k.status = "escolher"; k.slot = null; }
     });
     const atribuidos = new Set(ficticios.map((k) => k.slot));
     ocupados.forEach((id) => {
@@ -115,7 +115,7 @@ function renderAbas() {
   $("#vagas-abas").innerHTML = VAGAS.map((v) => {
     const vaga = OPORTUNIDADES.find((o) => o.id === v);
     const cs = candidatos(v);
-    const marcadas = cs.filter((k) => k.status === "marcada").length;
+    const marcadas = cs.filter((k) => k.status === "marcada" && !k.realizada).length;
     const ag = agenda(v);
     return `<button class="aba-vaga" role="tab" aria-selected="${v === vagaId}" data-vaga="${v}">
       <strong>${vaga.titulo}</strong>
@@ -152,8 +152,8 @@ function projecao() {
 
 function renderMetricas() {
   const cs = candidatos();
-  const ativos = cs.filter((k) => !["desistiu", "cancelada"].includes(k.status));
-  const marcadas = cs.filter((k) => k.status === "marcada").length;
+  const ativos = cs.filter((k) => !["desistiu", "cancelada"].includes(k.status) && !k.realizada);
+  const marcadas = cs.filter((k) => k.status === "marcada" && !k.realizada).length;
   const semHorario = ativos.filter((k) => k.status !== "marcada").length;
   const { livres } = projecao();
   const falta = semHorario > livres;
@@ -243,7 +243,7 @@ function renderBarra() {
   const total = adds + rems + (mudouCfg ? 1 : 0);
   $("#barra-publicar").hidden = total === 0;
   if (!total) return;
-  const ativos = candidatos().filter((k) => !["desistiu", "cancelada"].includes(k.status)).length;
+  const ativos = candidatos().filter((k) => !["desistiu", "cancelada"].includes(k.status) && !k.realizada).length;
   const partes = [];
   if (adds) partes.push(`<span class="mudanca-add">+${adds} ${adds === 1 ? "horário" : "horários"}</span>`);
   if (rems) partes.push(`<span class="mudanca-rem">−${rems} ${rems === 1 ? "horário" : "horários"}</span>`);
@@ -256,6 +256,7 @@ function renderBarra() {
 /* ---------- Candidatos ---------- */
 const STATUS_CAND = {
   marcada: (k) => {
+    if (k.realizada) return '<span class="etiqueta info"><i class="ti ti-clipboard-check"></i>Entrevista realizada</span>';
     const h = agenda().horarios.find((x) => x.id === k.slot);
     return `<span class="etiqueta sucesso"><i class="ti ti-calendar-check"></i>${h ? `${Radar.fmtDia(dataDe(h.d))} · ${h.ini}` : "Marcada"}</span>`;
   },
@@ -286,7 +287,8 @@ function renderCandidatos() {
         ${STATUS_CAND[k.status](k)}
       </div>
       <div class="cand-acoes">
-        ${k.status === "marcada" ? `<button class="btn btn-texto btn-icone" data-acao="ver" data-cand="${k.id}" aria-label="Ver entrevista de ${k.nome}" title="Ver entrevista"><i class="ti ti-calendar-event"></i></button>` : ""}
+        ${k.realizada ? `<a class="btn btn-texto btn-icone" href="pos-entrevista.html?vaga=${vagaId}" aria-label="Avaliação de ${k.nome}" title="Ir para a avaliação"><i class="ti ti-clipboard-check"></i></a>` : ""}
+        ${k.status === "marcada" && !k.realizada ? `<button class="btn btn-texto btn-icone" data-acao="ver" data-cand="${k.id}" aria-label="Ver entrevista de ${k.nome}" title="Ver entrevista"><i class="ti ti-calendar-event"></i></button>` : ""}
         ${k.status === "escolher" ? `<button class="btn btn-texto btn-icone" data-acao="lembrar" data-cand="${k.id}" aria-label="Lembrar ${k.nome} de escolher um horário" title="Lembrar de escolher horário"><i class="ti ti-alarm"></i></button>` : ""}
         <button class="btn btn-texto btn-icone" data-acao="conversa" data-cand="${k.id}" aria-label="Conversar com ${k.nome}" title="Conversar">
           <i class="ti ti-message-circle"></i>${naoLida(k) ? '<span class="ponto"></span>' : ""}
@@ -417,10 +419,10 @@ function publicar() {
   if (cfg.formato !== undefined) ag.ref.formato = cfg.formato;
   if (cfg.prazoEscolhaDias !== undefined) ag.ref.prazoEscolhaDias = cfg.prazoEscolhaDias;
 
-  const ativos = candidatos().filter((k) => !["desistiu", "cancelada"].includes(k.status));
+  const ativos = candidatos().filter((k) => !["desistiu", "cancelada"].includes(k.status) && !k.realizada);
 
   const cEst = candEst(vagaId);
-  if (cEst) {
+  if (cEst && !entrevistaRealizada(cEst)) {
     // Avisa o estudante na tela dele (mesma lógica do fluxo alternativo 3).
     const c = cEst;
     const detalhes = [
@@ -499,9 +501,12 @@ function modoReserva(cancelando) {
   $("#mr-cancelar").hidden = !cancelando;
   $("#mr-motivo").value = "";
   $("#mr-erro").textContent = "";
-  $("#mr-rodape").innerHTML = cancelando
+  const feita = reservaDe(reservaAberta).realizada;
+  $("#mr-rodape").innerHTML = feita
+    ? `<button class="btn" data-mr="mensagem"><i class="ti ti-message-circle"></i> Mensagem</button><a class="btn btn-primario" href="pos-entrevista.html?vaga=${vagaId}"><i class="ti ti-clipboard-check"></i> Ir para a avaliação</a>`
+    : cancelando
     ? `<button class="btn" data-mr="voltar">Voltar</button><button class="btn btn-perigo" data-mr="confirmar-cancelamento"><i class="ti ti-calendar-x"></i> Cancelar entrevista</button>`
-    : `<button class="btn btn-texto perigo" data-mr="cancelar" style="margin-right:auto">Cancelar entrevista</button><button class="btn" data-mr="mensagem"><i class="ti ti-message-circle"></i> Mensagem</button><button class="btn btn-primario" data-mr="fechar">Fechar</button>`;
+    : `<button class="btn btn-texto perigo" data-mr="cancelar" style="margin-right:auto">Cancelar entrevista</button><button class="btn" data-mr="mensagem"><i class="ti ti-message-circle"></i> Mensagem</button><button class="btn btn-primario" data-mr="realizada"><i class="ti ti-check"></i> Entrevista realizada</button>`;
   if (cancelando) setTimeout(() => $("#mr-motivo").focus(), 50);
 }
 
@@ -531,12 +536,31 @@ function cancelarEntrevista(motivo) {
   Radar.toast(`Entrevista cancelada. ${k.nome} foi notificado para escolher outro horário.`, "ti-calendar-x");
 }
 
+// A entrevista aconteceu: o candidato passa para a tela Pós-entrevista
+function concluirEntrevista() {
+  const k = reservaDe(reservaAberta);
+  if (!k.id) return;
+  if (k.estudante) {
+    const minhas = Radar.ler("radar:minhas", null) || clonar(CANDIDATURAS_ESTUDANTE);
+    const m = registrarEntrevistaRealizada(estudante, minhas, vagaId);
+    Radar.salvar("radar:minhas", minhas);
+    Radar.notificar(`Entrevista realizada em <b>${OPORTUNIDADES.find((o) => o.id === vagaId).titulo}</b>. <b>${NOME_OF}</b> vai avaliar e divulgar o resultado.`, "ti-clipboard-check", m ? `candidaturas.html?c=${m.id}` : "candidaturas.html", "estudante");
+  } else {
+    of.vagas[vagaId].candidatos.find((x) => x.id === k.id).realizada = true;
+  }
+  salvarTudo();
+  $("#modal-reserva").close();
+  render();
+  Radar.toast(`Entrevista com ${k.nome} realizada. Registre a decisão em Pós-entrevista.`, "ti-clipboard-check");
+}
+
 $("#modal-reserva").addEventListener("click", (e) => {
   if (e.target.id === "modal-reserva") return $("#modal-reserva").close();
   const b = e.target.closest("[data-mr]");
   if (!b) return;
   const acao = b.dataset.mr;
   if (acao === "fechar") $("#modal-reserva").close();
+  if (acao === "realizada") concluirEntrevista();
   if (acao === "cancelar") modoReserva(true);
   if (acao === "voltar") modoReserva(false);
   if (acao === "mensagem") { const k = reservaDe(reservaAberta); $("#modal-reserva").close(); if (k.id) abrirConversa(k.id); }
